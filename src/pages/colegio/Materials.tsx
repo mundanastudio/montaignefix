@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from "react"
+import { useNavigate } from "react-router-dom"
 import { Alert } from "../../components/ui/Alert"
 import { Button } from "../../components/ui/Button"
 import { Card } from "../../components/ui/Card"
@@ -27,6 +28,7 @@ export function MaterialsPage() {
 }
 
 function MaterialForm({ session }: { session: PinSession }) {
+  const navigate = useNavigate()
   const [name, setName] = useState("")
   const [email, setEmail] = useState("")
   const [place, setPlace] = useState("")
@@ -149,10 +151,10 @@ function MaterialForm({ session }: { session: PinSession }) {
       </Card>
       <Modal
         open={done !== null}
-        onClose={() => setDone(null)}
+        onClose={() => navigate("/colegio")}
         title="Solicitud enviada"
         actions={
-          <Button size="lg" fullWidth onClick={() => setDone(null)}>
+          <Button size="lg" fullWidth onClick={() => navigate("/colegio")}>
             Entendido
           </Button>
         }
