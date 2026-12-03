@@ -78,7 +78,9 @@ describe("isUnlimitedRequesterEmail", () => {
 })
 
 describe("isRaisedRequesterEmail", () => {
-  it("esos cinco Gmail tienen tope 10, no ilimitado", () => {
+  it("esos seis Gmail tienen tope 10, no ilimitado", () => {
+    assert.equal(isAllowedRequesterEmail("OrleyAlejandro@gmail.com"), true)
+    assert.equal(requesterEmailTicketLimit("orleyalejandro@gmail.com"), 10)
     assert.equal(isRaisedRequesterEmail("  ScMary97@Gmail.com "), true)
     assert.equal(isRaisedRequesterEmail("16.11.96.maria@gmail.com"), true)
     assert.equal(requesterEmailTicketLimit("patriciacastilloorozco33@gmail.com"), 10)

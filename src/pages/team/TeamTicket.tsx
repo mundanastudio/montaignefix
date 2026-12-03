@@ -80,7 +80,8 @@ const TERMINAL = new Set(["cerrado", "rechazado", "duplicado"])
 
 export function TeamTicket() {
   const { code = "" } = useParams()
-  const { call, upload } = useOutletContext<TeamContextValue>()
+  const { person, call, upload } = useOutletContext<TeamContextValue>()
+  const ownOnly = person.ownOnly === true
   const [ticket, setTicket] = useState<Ticket | null>(null)
   const [actorId, setActorId] = useState("")
   const [technicians, setTechnicians] = useState<Technician[]>([])
@@ -305,7 +306,7 @@ export function TeamTicket() {
         <p className={styles.hint}>Si no puedes seguir sin el material, pásala a En espera. No se cambia sola.</p>
       )}
 
-      {!ticket.mine && !ticket.assigneeId && !terminal && (
+      {!ownOnly && !ticket.mine && !ticket.assigneeId && !terminal && (
         <Button size="lg" fullWidth disabled={busy} onClick={() => void run("staff-assign", { mode: "tomar" }, "Te has asignado esta incidencia.")}>
           Asignármela
         </Button>
@@ -357,7 +358,7 @@ export function TeamTicket() {
         </section>
       )}
 
-      {!terminal && (ticket.mine || !ticket.assigneeId) && (
+      {!ownOnly && !terminal && (ticket.mine || !ticket.assigneeId) && (
         <section className={styles.block}>
           <h3>Asignación</h3>
           {ticket.mine && (

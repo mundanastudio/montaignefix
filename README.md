@@ -55,6 +55,8 @@ npx supabase@latest secrets set MF_TEAM_PIN_HASH='pega-aqui-el-hash' --project-r
 Remove-Item Env:MF_SECRET
 ```
 
+PIN propio de Alejandro: `MF_TEAM_PIN_HASH_ALEJANDRO` (se genera con `pin`). Con ese PIN entra directo como Alejandro, sin elegir nombre, y solo ve los partes asignados a él. No puede asignar ni quitarse partes. Solo Gestión le asigna, y le llega un correo cada vez. El resto del equipo no ve sus partes.
+
 Contraseña de Fran: `MF_ADMIN_PASSWORD_HASH_FRAN`. Contraseña de Curro: `MF_ADMIN_PASSWORD_HASH_CURRO`. Contraseña de Carlos: `MF_ADMIN_PASSWORD_HASH_CARLOS`. Cada una se genera con `password` y se guarda en su secreto. Al guardar el hash nuevo, las sesiones de esa persona dejan de valer. No hace falta volver a desplegar la web.
 
 Para un PIN de 6 dígitos, el hash tiene que ser de 6 cifras y además:

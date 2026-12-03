@@ -44,7 +44,8 @@ export function TeamList() {
   const { person, call } = useOutletContext<TeamContextValue>()
   const [params] = useSearchParams()
   const vista = params.get("vista")
-  const tab = vista === "sin" || vista === "todas" ? vista : "mias"
+  const ownOnly = person.ownOnly === true
+  const tab = (vista === "sin" && !ownOnly) || vista === "todas" ? vista : "mias"
   const apiTab = tab === "sin" ? "sin_asignar" : tab
   const [tabs, setTabs] = useState<Tabs | null>(null)
   const [tickets, setTickets] = useState<TicketRow[]>([])
@@ -80,7 +81,7 @@ export function TeamList() {
   return (
     <div className={styles.stack}>
       <nav className={styles.tabs} aria-label="Tareas">
-        {VIEWS.map(([value, label]) => (
+        {VIEWS.filter(([value]) => !ownOnly || value !== "sin").map(([value, label]) => (
           <Link
             key={value}
             to={value === "mias" ? "/equipo" : `/equipo?vista=${value}`}
@@ -104,7 +105,8 @@ export function TeamList() {
       )}
       {!loading && tickets.length === 0 && (
         <Alert>
-          {tab === "mias" && (
+          {tab === "mias" && ownOnly && "No tienes tareas asignadas. Te avisaremos por correo cuando gestión te asigne una."}
+          {tab === "mias" && !ownOnly && (
             <>
               No tienes tareas asignadas. Puedes asignarte una pulsando{" "}
               <Link className={styles.emptyLink} to="/equipo?vista=sin">

@@ -60,6 +60,10 @@ export function subjectFranNuevo(codigo, reparacion, lugar) {
   return `Nuevo parte ${codigo}: ${clip(reparacion, 60)} · ${lugar}`
 }
 
+export function subjectAsignado(codigo, reparacion, lugar) {
+  return `Te han asignado ${codigo}: ${clip(reparacion, 60)} · ${lugar}`
+}
+
 export function subjectFranResuelto(tecnico, codigo, reparacion) {
   return `${tecnico} ha resuelto ${codigo}: ${clip(reparacion, 60)}`
 }

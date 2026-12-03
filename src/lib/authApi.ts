@@ -6,6 +6,8 @@ const ADMIN = "mf.admin"
 export interface Person {
   slug: string
   name: string
+  /** PIN propio: solo ve sus partes y no puede cambiar de persona ni asignar. */
+  ownOnly?: boolean
 }
 
 export interface AuthFailure {
@@ -99,11 +101,17 @@ export function clearAdmin() {
   localStorage.removeItem(ADMIN)
 }
 
-export async function loginWithPin(pin: string): Promise<AuthResult<{ people: Person[] }>> {
+export async function loginWithPin(pin: string): Promise<AuthResult<{ people: Person[]; person?: Person }>> {
   const result = await post("team-login", { pin })
   const failed = asFailure(result)
   if (failed) return failed
-  const payload = result as { gate?: string; people?: Person[] }
+  const payload = result as { gate?: string; token?: string; person?: Person; people?: Person[] }
+  if (payload.token && payload.person) {
+    // PIN propio: entra directo, sin elegir persona.
+    localStorage.removeItem(GATE)
+    saveTeam(payload.token, [])
+    return { ok: true as const, people: [], person: payload.person }
+  }
   if (!payload.gate) return { ok: false as const, message: "No se ha podido entrar." }
   saveGate(payload.gate, payload.people ?? [])
   return { ok: true as const, people: payload.people ?? [] }
@@ -140,5 +148,6 @@ export async function currentSession(kind: "team" | "admin"): Promise<AuthResult
   const payload = result as { session?: Person & { kind: string }; people?: Person[] }
   if (!payload.session || payload.session.kind !== kind) return { ok: false as const, message: "La sesión ha caducado. Vuelve a entrar." }
   if (payload.people) rememberPeople(payload.people)
-  return { ok: true as const, person: { slug: payload.session.slug, name: payload.session.name }, people: payload.people ?? [] }
+  const { slug, name, ownOnly } = payload.session
+  return { ok: true as const, person: { slug, name, ownOnly: ownOnly === true }, people: payload.people ?? [] }
 }

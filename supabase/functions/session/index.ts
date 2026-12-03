@@ -14,8 +14,8 @@ Deno.serve((req) =>
     }
     return json(200, {
       ok: true,
-      session: { kind: payload.typ, slug: staff.slug, name: staff.name },
-      people: payload.typ === "team" ? await technicians() : undefined,
+      session: { kind: payload.typ, slug: staff.slug, name: staff.name, ownOnly: Boolean(staff.own_only) },
+      people: payload.typ === "team" ? (staff.own_only ? [] : await technicians()) : undefined,
     })
   }),
 )

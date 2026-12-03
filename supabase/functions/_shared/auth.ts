@@ -18,6 +18,7 @@ export interface Staff {
   is_manager: boolean
   is_technician: boolean
   is_combo?: boolean
+  own_only?: boolean
 }
 
 type Credential = "pin" | string
@@ -31,6 +32,24 @@ interface TokenPayload {
 }
 
 const ORDER = ["fran", "agustin", "andres", "curro"]
+
+/**
+ * Técnicos con PIN propio: entran sin elegir nombre y solo ven sus partes (own_only en staff).
+ * Credencial en session_versions: `pin-<slug>`.
+ */
+const OWN_PIN_HASH: Record<string, string> = {
+  alejandro: "MF_TEAM_PIN_HASH_ALEJANDRO",
+}
+
+export function ownPinSlugs(): string[] {
+  return Object.keys(OWN_PIN_HASH)
+}
+
+export function ownPinHash(slug: string): string | undefined {
+  const name = OWN_PIN_HASH[slug]
+  const value = name ? Deno.env.get(name) : undefined
+  return value && value.startsWith("pbkdf2_sha256$") ? value : undefined
+}
 
 export function madrid(date: Date): string {
   const parts = new Intl.DateTimeFormat("en-GB", {
@@ -96,11 +115,16 @@ function credentialOf(typ: TokenPayload["typ"], sub?: string): Credential {
     }
     return sub
   }
+  if (typ === "team" && sub && OWN_PIN_HASH[sub]) {
+    if (!ownPinHash(sub)) throw new HttpError(401, { ok: false, message: expiredMessage("team") })
+    return `pin-${sub}`
+  }
   return "pin"
 }
 
 function hashOf(credential: Credential): string {
   if (credential === "pin") return Deno.env.get("MF_TEAM_PIN_HASH") ?? ""
+  if (credential.startsWith("pin-")) return ownPinHash(credential.slice(4)) ?? ""
   return passwordHash(credential) ?? ""
 }
 
@@ -151,15 +175,18 @@ async function syncCredential(credential: Credential): Promise<number> {
 }
 
 export async function bumpTeamSessions(): Promise<void> {
-  const { data, error } = await db().from("session_versions").select("version").eq("credential", "pin").maybeSingle()
-  if (error || !data) throw new HttpError(500, { ok: false, message: "No se han podido cerrar las sesiones. Inténtalo de nuevo." })
-  const next = Number(data.version) + 1
-  const { error: updateError } = await db()
-    .from("session_versions")
-    .update({ version: next, updated_at: new Date().toISOString() })
-    .eq("credential", "pin")
-    .eq("version", data.version)
-  if (updateError) throw new HttpError(500, { ok: false, message: "No se han podido cerrar las sesiones. Inténtalo de nuevo." })
+  for (const credential of ["pin", ...ownPinSlugs().map((slug) => `pin-${slug}`)]) {
+    const { data, error } = await db().from("session_versions").select("version").eq("credential", credential).maybeSingle()
+    if (error) throw new HttpError(500, { ok: false, message: "No se han podido cerrar las sesiones. Inténtalo de nuevo." })
+    if (!data) continue
+    const next = Number(data.version) + 1
+    const { error: updateError } = await db()
+      .from("session_versions")
+      .update({ version: next, updated_at: new Date().toISOString() })
+      .eq("credential", credential)
+      .eq("version", data.version)
+    if (updateError) throw new HttpError(500, { ok: false, message: "No se han podido cerrar las sesiones. Inténtalo de nuevo." })
+  }
 }
 
 export async function signToken(typ: TokenPayload["typ"], sub?: string): Promise<string> {
@@ -191,7 +218,7 @@ export async function verifyToken(token: string, expected: TokenPayload["typ"][]
   if (!expected.includes(payload.typ) || payload.exp * 1000 <= Date.now()) {
     throw new HttpError(401, { ok: false, message: expiredMessage(payload.typ === "admin" ? "admin" : "team") })
   }
-  if (payload.cred !== "pin" && !passwordHash(payload.cred)) {
+  if (typeof payload.cred !== "string" || !hashOf(payload.cred)) {
     throw new HttpError(401, { ok: false, message: expiredMessage(payload.typ) })
   }
   if (typeof payload.ver !== "number" || !Number.isInteger(payload.ver)) {
@@ -200,8 +227,13 @@ export async function verifyToken(token: string, expected: TokenPayload["typ"][]
   if (payload.typ === "admin" && payload.cred !== payload.sub) {
     throw new HttpError(401, { ok: false, message: expiredMessage("admin") })
   }
-  if (payload.typ !== "admin" && payload.cred !== "pin") {
+  if (payload.typ === "gate" && payload.cred !== "pin") {
     throw new HttpError(401, { ok: false, message: expiredMessage("team") })
+  }
+  if (payload.typ === "team") {
+    // Un token del PIN compartido no vale para un técnico con PIN propio, ni al revés.
+    const own = typeof payload.sub === "string" && OWN_PIN_HASH[payload.sub] ? `pin-${payload.sub}` : "pin"
+    if (payload.cred !== own) throw new HttpError(401, { ok: false, message: expiredMessage("team") })
   }
   const version = await syncCredential(payload.cred)
   if (payload.ver !== version) throw new HttpError(401, { ok: false, message: expiredMessage(payload.typ) })
@@ -341,7 +373,7 @@ export async function loadStaff(slug: string): Promise<Staff | null> {
   if (!/^[a-z][a-z0-9_-]{1,30}$/.test(slug)) return null
   const { data, error } = await db()
     .from("staff")
-    .select("id, slug, name, is_manager, is_technician, is_combo")
+    .select("id, slug, name, is_manager, is_technician, is_combo, own_only")
     .eq("slug", slug)
     .eq("active", true)
     .maybeSingle()
@@ -359,6 +391,7 @@ export async function technicians(): Promise<{ slug: string; name: string }[]> {
     .eq("active", true)
     .eq("is_technician", true)
     .eq("is_combo", false)
+    .eq("own_only", false)
   if (error) throw new HttpError(500, { ok: false, message: "No se ha podido preparar el acceso. Inténtalo de nuevo." })
   return ((data ?? []) as { slug: string; name: string }[]).sort(
     (a, b) => ORDER.indexOf(a.slug) - ORDER.indexOf(b.slug),

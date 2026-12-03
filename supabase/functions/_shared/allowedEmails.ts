@@ -15,6 +15,7 @@ export const ALLOWED_EMAIL_EXCEPTIONS = [
   "remelucia78@gmail.com",
   "16.11.96.maria@gmail.com",
   "scmary97@gmail.com",
+  "orleyalejandro@gmail.com",
 ] as const
 
 /** Gmail concretos: pueden abrir partes y no tienen tope de 3/24 h ni de red. El resto de Gmail no entra. */
@@ -31,6 +32,7 @@ export const RAISED_REQUESTER_EMAILS = [
   "remelucia78@gmail.com",
   "16.11.96.maria@gmail.com",
   "scmary97@gmail.com",
+  "orleyalejandro@gmail.com",
 ] as const
 
 export const DEFAULT_REQUESTER_LIMIT = 3

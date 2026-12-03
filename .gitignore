@@ -25,3 +25,7 @@ Thumbs.db
 *.log
 .vscode/*
 !.vscode/extensions.json
+
+# Plan de pruebas (local, no va al repo)
+docs/generar-plan-pruebas.py
+docs/plan-pruebas-montaigne-fix.xlsx

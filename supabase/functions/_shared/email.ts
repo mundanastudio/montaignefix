@@ -1,5 +1,7 @@
 // Envío SMTP por el puerto 465. Un fallo aquí no deshace el parte: se apunta en email_log.
 import {
+  asignadoHtml,
+  asignadoTxt,
   cerradoHtml,
   cerradoMensajeHtml,
   cerradoMensajeTxt,
@@ -23,6 +25,7 @@ import {
   plain,
   publicUrls,
   render,
+  subjectAsignado,
   subjectFranNuevo,
   subjectFranResuelto,
   subjectDuplicado,
@@ -33,7 +36,7 @@ import {
 import { uniqueClosedRecipients } from "./duplicateMail.ts"
 import { db } from "./http.ts"
 
-type Kind = "nuevo" | "recibido" | "resuelto" | "cerrado" | "rechazado" | "duplicado" | "prueba" | "informe" | "aviso"
+type Kind = "asignado" | "nuevo" | "recibido" | "resuelto" | "cerrado" | "rechazado" | "duplicado" | "prueba" | "informe" | "aviso"
 
 interface Outgoing {
   kind: Kind
@@ -500,6 +503,49 @@ export async function notifyNew(input: {
       name: `foto-${index + 1}-${input.code}.jpg`,
       cid: `foto-${index + 1}`,
     })),
+  })
+}
+
+/** Aviso al técnico con aviso por correo (notify_on_assign) cuando Gestión le asigna un parte. */
+export async function notifyAssigned(ticketId: string, staffId: string, managerName: string): Promise<void> {
+  const { data: person } = await db()
+    .from("staff")
+    .select("email, notify_on_assign")
+    .eq("id", staffId)
+    .maybeSingle()
+  const to = typeof person?.email === "string" ? person.email.trim() : ""
+  if (!person?.notify_on_assign || !to) return
+  const ticket = await loadTicket(ticketId)
+  if (!ticket) {
+    await record({ ticketId, kind: "asignado", recipient: to, subject: "Parte asignado", ok: false, error: "No se ha podido leer el parte para avisar." })
+    return
+  }
+  const links = urls()
+  const reparacion = plain(ticket.description)
+  const lugar = plain(ticket.location)
+  const subject = subjectAsignado(ticket.code, reparacion, lugar)
+  if (!links) {
+    await record({ ticketId, kind: "asignado", recipient: to, subject, ok: false, error: "Falta APP_PUBLIC_URL." })
+    return
+  }
+  await rendered({
+    kind: "asignado",
+    ticketId,
+    to,
+    subject,
+    htmlTemplate: asignadoHtml,
+    textTemplate: asignadoTxt,
+    vars: {
+      url_assets: links.assets,
+      codigo: ticket.code,
+      reparacion,
+      lugar,
+      nombre: plain(ticket.requester_name),
+      gestor: plain(managerName) || "Gestión",
+      fecha_apertura: fechaConHora(ticket.created_at),
+      observaciones: plain(ticket.requester_notes ?? ""),
+      url_ticket: `${links.formulario}equipo/${encodeURIComponent(ticket.code)}`,
+    },
   })
 }
 

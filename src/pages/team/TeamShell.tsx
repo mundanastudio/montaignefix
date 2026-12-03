@@ -92,6 +92,11 @@ export function TeamShell() {
     }
     setPeople(result.people)
     setChanging(false)
+    if (result.person) {
+      setPerson(result.person)
+      setStep("in")
+      return
+    }
     setStep("who")
   }, [])
 
@@ -179,18 +184,22 @@ export function TeamShell() {
           <Button variant="accent" onClick={() => navigate({ pathname: "/equipo", search: location.search })}>
             ◀ Volver a las tareas
           </Button>
-          <Button variant="secondary" onClick={() => setChanging(true)}>
-            Cambiar de persona
-          </Button>
+          {!person.ownOnly && (
+            <Button variant="secondary" onClick={() => setChanging(true)}>
+              Cambiar de persona
+            </Button>
+          )}
           <Button variant="accent" onClick={() => navigate("/")}>
             Crear incidencia
           </Button>
         </div>
       ) : (
         <div className={styles.toolbar}>
-          <Button variant="secondary" onClick={() => setChanging(true)}>
-            Cambiar de persona
-          </Button>
+          {!person.ownOnly && (
+            <Button variant="secondary" onClick={() => setChanging(true)}>
+              Cambiar de persona
+            </Button>
+          )}
           <Button variant="accent" onClick={() => navigate("/")}>
             Crear incidencia
           </Button>

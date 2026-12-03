@@ -1,0 +1,14 @@
+PARTE ASIGNADO {{codigo}}: {{reparacion}}
+
+En {{lugar}}. {{gestor}} te lo ha asignado. Entra con tu PIN para verlo y cambiar el estado.
+
+Solicitante:  {{nombre}}
+Lugar:        {{lugar}}
+Abierto el:   {{fecha_apertura}}
+<!--IF:observaciones-->Observaciones: {{observaciones}}
+<!--ENDIF:observaciones-->
+Ver el parte: {{url_ticket}}
+
+--
+Aviso interno de Montaigne Fix · powered by Mundana Studio
+Contiene datos personales del solicitante: no lo reenvíes.
