@@ -25,7 +25,7 @@ Deno.serve((req) =>
   handle(req, async () => {
     const pin = text((await readJson(req)).pin).trim()
     const length = pinLength()
-    if (!new RegExp(`^\d{${length}}$`).test(pin)) {
+    if (!new RegExp(`^\\d{${length}}$`).test(pin)) {
       return json(400, { ok: false, message: length === 6 ? "El PIN tiene 6 dígitos." : "El PIN tiene 4 dígitos." })
     }
 
