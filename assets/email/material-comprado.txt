@@ -1,0 +1,10 @@
+Hola {{nombre}}, ya está comprado.
+
+Todo el material que pediste el {{fecha}} ya está comprado. El equipo de mantenimiento te lo hará llegar.
+
+{{codigo}} · {{titulo}}
+{{articulos_txt}}
+
+--
+Montaigne Fix · Colegio Montaigne de Sevilla · powered by Mundana Studio
+Mensaje automático. No respondas a este correo.

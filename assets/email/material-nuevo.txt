@@ -1,0 +1,17 @@
+SOLICITUD DE MATERIAL {{codigo}}: {{titulo}}
+
+{{nombre}} ha pedido material. Ya aparece en la lista de la compra de Gestión.
+
+Solicitante:  {{nombre}} ({{email}})
+<!--IF:lugar-->Lugar:        {{lugar}}
+<!--ENDIF:lugar--><!--IF:motivo-->Motivo:       {{motivo}}
+<!--ENDIF:motivo-->Pedido el:    {{fecha}}
+
+MATERIAL ({{n_articulos}})
+{{articulos_txt}}
+
+Lista de la compra: {{url_compra}}
+
+--
+Aviso interno de Montaigne Fix · powered by Mundana Studio
+Contiene datos personales del solicitante: no lo reenvíes fuera del equipo de gestión.

@@ -4,7 +4,7 @@ import { PIN_LENGTH } from "../../domain/pin"
 
 const KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "", "0", "borrar"]
 
-export function PinPad({ busy, onSubmit }: { busy: boolean; onSubmit: (pin: string) => void }) {
+export function PinPad({ busy, onSubmit, length = PIN_LENGTH }: { busy: boolean; onSubmit: (pin: string) => void; length?: number }) {
   const [pin, setPin] = useState("")
   const pinRef = useRef("")
   const wasBusy = useRef(false)
@@ -18,10 +18,10 @@ export function PinPad({ busy, onSubmit }: { busy: boolean; onSubmit: (pin: stri
   }, [busy])
 
   function addDigit(digit: string) {
-    if (busy || pinRef.current.length >= PIN_LENGTH) return
+    if (busy || pinRef.current.length >= length) return
     pinRef.current += digit
     setPin(pinRef.current)
-    if (pinRef.current.length === PIN_LENGTH) onSubmit(pinRef.current)
+    if (pinRef.current.length === length) onSubmit(pinRef.current)
   }
 
   function backspace() {
@@ -42,8 +42,8 @@ export function PinPad({ busy, onSubmit }: { busy: boolean; onSubmit: (pin: stri
   return (
     <div className={styles.pad}>
       <p className={styles.dots} aria-live="polite">
-        <span className="visually-hidden">{pin.length} de {PIN_LENGTH} cifras</span>
-        {Array.from({ length: PIN_LENGTH }, (_, index) => (
+        <span className="visually-hidden">{pin.length} de {length} cifras</span>
+        {Array.from({ length: length }, (_, index) => (
           <span key={index} className={index < pin.length ? styles.filled : styles.empty} />
         ))}
       </p>

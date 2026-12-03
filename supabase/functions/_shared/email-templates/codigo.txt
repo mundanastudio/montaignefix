@@ -1,0 +1,9 @@
+Tu código de acceso: {{codigo}}
+
+Escríbelo en Montaigne Fix para {{para}}. Caduca en {{minutos}} minutos y solo sirve una vez.
+
+¿No lo has pedido tú? Ignora este correo. Nadie puede entrar sin este código.
+
+--
+Montaigne Fix · Colegio Montaigne de Sevilla
+Mensaje automático. No respondas a este correo ni compartas el código.

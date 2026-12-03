@@ -2,6 +2,14 @@
 import {
   asignadoHtml,
   asignadoTxt,
+  circularHtml,
+  circularTxt,
+  codigoHtml,
+  codigoTxt,
+  materialCompradoHtml,
+  materialCompradoTxt,
+  materialNuevoHtml,
+  materialNuevoTxt,
   cerradoHtml,
   cerradoMensajeHtml,
   cerradoMensajeTxt,
@@ -18,6 +26,7 @@ import {
   rechazadoTxt,
 } from "./email-bodies.ts"
 import {
+  escapeHtml,
   duracion,
   fechaConHora,
   fechaLarga,
@@ -36,7 +45,7 @@ import {
 import { uniqueClosedRecipients } from "./duplicateMail.ts"
 import { db } from "./http.ts"
 
-type Kind = "asignado" | "nuevo" | "recibido" | "resuelto" | "cerrado" | "rechazado" | "duplicado" | "prueba" | "informe" | "aviso"
+type Kind = "material" | "material_comprado" | "circular" | "codigo" | "asignado" | "nuevo" | "recibido" | "resuelto" | "cerrado" | "rechazado" | "duplicado" | "prueba" | "informe" | "aviso"
 
 interface Outgoing {
   kind: Kind
@@ -48,6 +57,8 @@ interface Outgoing {
   photos?: Array<{ bytes: Uint8Array; name: string; cid: string }>
   pdf?: Uint8Array | null
   pdfName?: string
+  /** Tipo MIME del adjunto (pdf). Por defecto application/pdf. */
+  pdfType?: string
 }
 
 function urls() {
@@ -136,6 +147,7 @@ async function deliver(message: Outgoing): Promise<void> {
     photos: message.photos,
     pdf: message.pdf,
     pdfName: message.pdfName,
+    pdfType: message.pdfType,
   })
   await smtpSend({ host, port, user, password, from: addressOf(from), to: message.to, mime })
 }
@@ -163,6 +175,8 @@ function buildMime(input: {
   photos?: Array<{ bytes: Uint8Array; name: string; cid: string }>
   pdf?: Uint8Array | null
   pdfName?: string
+  /** Tipo MIME del adjunto (pdf). Por defecto application/pdf. */
+  pdfType?: string
 }): string {
   const alt = `mf-alt-${crypto.randomUUID()}`
   const text64 = wrapBase64(bytesToBase64(new TextEncoder().encode(input.text)))
@@ -193,7 +207,7 @@ function buildMime(input: {
     input.pdf
       ? [
           `--${boundary}`,
-          `Content-Type: application/pdf; name="${pdfName}"`,
+          `Content-Type: ${input.pdfType ?? "application/pdf"}; name="${pdfName}"`,
           "Content-Transfer-Encoding: base64",
           `Content-Disposition: attachment; filename="${pdfName}"`,
           "",
@@ -348,7 +362,18 @@ function bytesToBase64(bytes: Uint8Array): string {
   return btoa(binary)
 }
 
+/** Solo en Supabase local y con MF_DEV_MAIL_LOG=1: no envía; deja el texto en email_log para probar. */
+function devMailLog(): boolean {
+  const base = Deno.env.get("SUPABASE_URL") ?? ""
+  const local = base.startsWith("http://kong:") || base.startsWith("http://127.0.0.1:") || base.startsWith("http://localhost:")
+  return local && Deno.env.get("MF_DEV_MAIL_LOG") === "1"
+}
+
 async function send(message: Outgoing): Promise<{ ok: boolean; error: string | null }> {
+  if (message.to && devMailLog()) {
+    await record({ ...message, recipient: message.to, ok: true, error: `LOCAL, no enviado: ${message.text.slice(0, 600)}` })
+    return { ok: true, error: null }
+  }
   if (!message.to) {
     const error = "No hay destinatario para este correo."
     await record({ ...message, recipient: "", ok: false, error })
@@ -400,6 +425,7 @@ async function rendered(input: {
   textTemplate: string
   vars: Record<string, string>
   photos?: Array<{ bytes: Uint8Array; name: string; cid: string }>
+  attachment?: { bytes: Uint8Array; name: string; type: string }
 }): Promise<{ ok: boolean; error: string | null }> {
   let html = ""
   let text = ""
@@ -418,6 +444,9 @@ async function rendered(input: {
     html,
     text,
     photos: input.photos,
+    pdf: input.attachment?.bytes ?? null,
+    pdfName: input.attachment?.name,
+    pdfType: input.attachment?.type,
   }
   const primary = await send({ ...message, to: input.to })
   return primary
@@ -888,4 +917,226 @@ export async function listEmails(): Promise<Array<Record<string, unknown>>> {
     error: row.error,
     createdAt: row.created_at,
   }))
+}
+
+// ---------------------------------------------------------------------------
+// /colegio: material, circulares y códigos de acceso
+// ---------------------------------------------------------------------------
+
+/** Nombre de archivo seguro para cabeceras MIME (sin tildes ni comillas). */
+export function asciiFileName(name: string, fallback: string): string {
+  const clean = name
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .replace(/[^A-Za-z0-9._-]+/g, "-")
+    .replace(/-+/g, "-")
+    .replace(/^-|-$/g, "")
+    .slice(0, 80)
+  return clean || fallback
+}
+
+interface MaterialItem {
+  description: string
+  quantity: number
+}
+
+const MAIL_FONT = "font-family:'Century Gothic','Helvetica Neue',Helvetica,Arial,sans-serif;"
+
+function materialRows(items: MaterialItem[]): { html: string; text: string } {
+  const html = [
+    `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border:1px solid #dfe3ee;border-radius:10px;border-collapse:separate;">`,
+    ...items.map((item, index) => {
+      const border = index === items.length - 1 ? "" : "border-bottom:1px solid #dfe3ee;"
+      return `<tr><td width="70" valign="top" style="width:70px;padding:12px 16px;${border}${MAIL_FONT}font-size:15px;line-height:22px;font-weight:bold;color:#0c216e;">${item.quantity} ×</td><td valign="top" style="padding:12px 16px;${border}${MAIL_FONT}font-size:15px;line-height:22px;color:#1c2440;">${escapeHtml(item.description)}</td></tr>`
+    }),
+    `</table>`,
+  ].join("\n")
+  const text = items.map((item) => `- ${item.quantity} × ${plain(item.description)}`).join("\n")
+  return { html, text }
+}
+
+async function loadMaterialRequest(id: string) {
+  const { data: request } = await db()
+    .from("material_requests")
+    .select("id, code, requester_name, requester_email, place, reason, created_at")
+    .eq("id", id)
+    .maybeSingle()
+  if (!request) return null
+  const { data: items } = await db()
+    .from("shopping_items")
+    .select("description, quantity, created_at")
+    .eq("request_id", id)
+    .order("created_at", { ascending: true })
+  const title = [request.place, request.reason, request.requester_name]
+    .map((part) => plain(typeof part === "string" ? part : ""))
+    .filter(Boolean)
+    .join(" - ")
+  return {
+    code: String(request.code),
+    name: plain(String(request.requester_name)),
+    email: String(request.requester_email),
+    place: plain(typeof request.place === "string" ? request.place : ""),
+    reason: typeof request.reason === "string" ? request.reason.trim() : "",
+    createdAt: String(request.created_at),
+    title,
+    items: (items ?? []).map((item) => ({ description: String(item.description), quantity: Number(item.quantity) || 1 })),
+  }
+}
+
+export async function notifyMaterialRequest(requestId: string): Promise<void> {
+  const to = await managerEmail()
+  const request = await loadMaterialRequest(requestId)
+  const links = urls()
+  if (!request || !links) {
+    await record({
+      kind: "material",
+      recipient: to,
+      subject: "Solicitud de material",
+      ok: false,
+      error: request ? "Falta APP_PUBLIC_URL." : "No se ha podido leer la solicitud.",
+    })
+    return
+  }
+  const rows = materialRows(request.items)
+  await rendered({
+    kind: "material",
+    to,
+    subject: `Solicitud de material ${request.code}: ${request.title}`.slice(0, 180),
+    htmlTemplate: materialNuevoHtml,
+    textTemplate: materialNuevoTxt,
+    vars: {
+      url_assets: links.assets,
+      codigo: request.code,
+      titulo: request.title,
+      nombre: request.name,
+      email: request.email,
+      lugar: request.place,
+      motivo: request.reason,
+      fecha: fechaConHora(request.createdAt),
+      n_articulos: String(request.items.length),
+      articulos_html: rows.html,
+      articulos_txt: rows.text,
+      url_compra: `${links.formulario}gestion/compra`,
+    },
+  })
+}
+
+export async function notifyMaterialDone(requestId: string): Promise<void> {
+  const request = await loadMaterialRequest(requestId)
+  const links = urls()
+  if (!request || !links) {
+    await record({
+      kind: "material_comprado",
+      recipient: request?.email ?? "",
+      subject: "Material comprado",
+      ok: false,
+      error: request ? "Falta APP_PUBLIC_URL." : "No se ha podido leer la solicitud.",
+    })
+    return
+  }
+  const rows = materialRows(request.items)
+  await rendered({
+    kind: "material_comprado",
+    to: request.email,
+    subject: `Tu material ${request.code} ya está comprado`,
+    htmlTemplate: materialCompradoHtml,
+    textTemplate: materialCompradoTxt,
+    vars: {
+      url_assets: links.assets,
+      nombre: firstName(request.name),
+      codigo: request.code,
+      titulo: request.title,
+      fecha: fechaLarga(request.createdAt),
+      articulos_html: rows.html,
+      articulos_txt: rows.text,
+    },
+  })
+}
+
+export type CircularMailKind = "nueva" | "correccion" | "anulada"
+
+const CIRCULAR_LABEL: Record<CircularMailKind, { etiqueta: string; entradilla: string; prefijo: string }> = {
+  nueva: {
+    etiqueta: "Circular",
+    entradilla: "Nueva circular para el equipo de limpieza. Mira bien el lugar, la fecha y la hora, y lee el archivo adjunto.",
+    prefijo: "Circular",
+  },
+  correccion: {
+    etiqueta: "Corrección de circular",
+    entradilla: "Esta circular CORRIGE la que recibiste antes. Vale lo que pone aquí. Lee de nuevo el archivo adjunto.",
+    prefijo: "CORRECCIÓN · Circular",
+  },
+  anulada: {
+    etiqueta: "Circular anulada",
+    entradilla: "Esta circular queda ANULADA. No hay que hacer lo que pedía.",
+    prefijo: "ANULADA · Circular",
+  },
+}
+
+/** Un correo por destinatario, para que nadie vea las direcciones de los demás. */
+export async function sendCircular(input: {
+  recipients: readonly string[]
+  kind: CircularMailKind
+  place: string
+  eventLabel: string
+  body: string
+  file: { bytes: Uint8Array; name: string; type: string }
+}): Promise<{ sent: number; failed: number }> {
+  const links = urls()
+  const label = CIRCULAR_LABEL[input.kind]
+  const lugar = plain(input.place)
+  const subject = `${label.prefijo}: ${lugar} · ${input.eventLabel}`.slice(0, 180)
+  let sent = 0
+  let failed = 0
+  for (const to of input.recipients) {
+    if (!links) {
+      await record({ kind: "circular", recipient: to, subject, ok: false, error: "Falta APP_PUBLIC_URL." })
+      failed++
+      continue
+    }
+    const result = await rendered({
+      kind: "circular",
+      to,
+      subject,
+      htmlTemplate: circularHtml,
+      textTemplate: circularTxt,
+      vars: {
+        url_assets: links.assets,
+        etiqueta: label.etiqueta,
+        entradilla: label.entradilla,
+        lugar,
+        fecha_hora: input.eventLabel,
+        texto: input.body.trim(),
+        archivo: input.file.name,
+        anulada: input.kind === "anulada" ? "1" : "",
+      },
+      attachment: input.file,
+    })
+    if (result.ok) sent++
+    else failed++
+  }
+  return { sent, failed }
+}
+
+export async function sendAccessCode(
+  to: string,
+  code: string,
+  scope: "alta" | "consulta",
+  minutes: number,
+): Promise<{ ok: boolean; error: string | null }> {
+  const links = urls()
+  const para = scope === "alta" ? "dar de alta o editar una autorización de salida" : "consultar las autorizaciones de salida"
+  const subject = `Tu código de Montaigne Fix: ${code}`
+  if (!links) {
+    await record({ kind: "codigo", recipient: to, subject, ok: false, error: "Falta APP_PUBLIC_URL." })
+    return { ok: false, error: "Falta APP_PUBLIC_URL." }
+  }
+  return rendered({
+    kind: "codigo",
+    to,
+    subject,
+    htmlTemplate: codigoHtml,
+    textTemplate: codigoTxt,
+    vars: { url_assets: links.assets, codigo: code, para, minutos: String(minutes) },
+  })
 }

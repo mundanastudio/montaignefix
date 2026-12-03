@@ -12,6 +12,9 @@ Sitios públicos: [montaignefix.pages.dev](https://montaignefix.pages.dev) (Clou
 |---|---|---|
 | Profesor | `/` | Abre el parte. Sin contraseña. Como máximo 3 partes cada 24 horas con el mismo email, 10 por hora y 30 por día desde la misma red. Si en un día se pasan de 100, se paran los envíos nuevos. Fran, Curro, `andrescanorodriguez@gmail.com` y `agumasero@gmail.com` no tienen ese tope. `patriciacastilloorozco33@gmail.com`, `susanacrespomarquez@gmail.com`, `remelucia78@gmail.com`, `16.11.96.maria@gmail.com` y `scmary97@gmail.com` pueden abrir 10 cada 24 h y no cuentan para el tope de red. Solo esos Gmail (y el de Curro) entran fuera del dominio corporativo; el resto de Gmail no. |
 | Fran, Curro y Carlos | `/gestion` | Tres pestañas: Abiertas, Resueltas y Cerradas. Asignan a una persona o a un **equipo** (Fran+Agustín, Fran+Andrés, Agustín+Andrés, Fran+Agustín+Andrés), priorizan (o quitan la P pulsando otra vez), compran materiales, cierran, reabren, rechazan o marcan duplicado. Cada uno entra con su contraseña. |
+| Fran, Curro y Carlos | `/gestion/nuevo` | Botón «Crear incidencia». Mismo formulario que `/`, pero el solicitante es el gestor que lo crea, sin tope de partes, sin correo de «recibido» y con un desplegable para asignarlo al crearlo. |
+| Alejandro | `/equipo` | PIN propio. Solo ve y trabaja los partes asignados a él (también sus cerrados). No asigna ni se quita partes. Le llega un correo cuando Gestión le asigna uno. |
+| Colegio | `/colegio` | Página que se reparte (no tiene enlace en la portada). Ver **Colegio** más abajo. |
 | Fran, Agustín y Andrés | `/equipo` | PIN compartido (4 cifras; se puede pasar a 6), el mismo para los tres, y luego eligen su nombre. Los combos no se eligen en el PIN: si Gestión o un compañero asignó un equipo, sale en **Mis tareas** de cada miembro. |
 
 **Gestión.** Abiertas = todo salvo Resuelto, Duplicado, Cerrado y Rechazado. Resueltas = solo resueltas. Cerradas = Cerrado y Rechazado. Un duplicado no sale en el listado mientras sigue duplicado; al cerrar el original, los unidos pasan a Cerrado y salen ahí. Si hay asignado, el chip morado muestra el nombre (o el equipo), no la palabra «Asignado». Pulsar otra vez En curso / En espera / Resuelto vuelve a Asignado.
@@ -19,6 +22,19 @@ Sitios públicos: [montaignefix.pages.dev](https://montaignefix.pages.dev) (Clou
 **Equipo.** Pestañas Mis tareas, Sin asignar y Todas. Mis tareas no incluye Cerrado. Todas = abiertas de cualquiera más las **cerradas que tenía asignadas esa persona** (o un combo suyo), esas cerradas al final. No salen Resuelto, Rechazado ni Duplicado. El técnico puede cambiar el estado de **sus** tareas, dejar notas internas, asignarse, quitarse y pasar el parte a Fran, Agustín, Andrés o un equipo. Puede añadir, editar y borrar materiales pendientes en **cualquier parte abierto**. No marca comprado, no pone prioridad y no cierra, reabre, rechaza ni marca duplicado. Si se equivoca de persona en el dispositivo, usa «Cambiar de persona».
 
 En las tarjetas del listado (Gestión y Equipo) se ve Reparación, observaciones solo si hay, lugar y materiales.
+
+## Colegio
+
+| Botón | Ruta | Acceso | Qué hace |
+|---|---|---|---|
+| Añadir autorización | `/colegio/nueva` | Código de 6 cifras al correo, **cada vez**. Solo `recepcion@colegiomontaignesevilla.com` y `francisco.flores@grupomontaigne.com`. | Nombre completo del alumno, fecha de salida y foto/archivo obligatorios; curso, clase y hora opcionales. |
+| Consultar autorizaciones | `/colegio/autorizaciones` | Código al correo; vale 12 h en ese dispositivo. Los 9 correos de la lista (y los dos de alta). | Vista «Salen hoy» y «Todas», buscador por nombre (sin tildes) y por fecha de salida, más recientes primero. Botón para ver la foto o el archivo. Los dos de alta ven «Editar», que pide un código nuevo. |
+| Circulares | `/colegio/circulares` | PIN 1704 crea, corrige y anula; PIN 0110 solo consulta. Se recuerda 12 h. | Lugar, fecha/hora, texto y archivo obligatorios. Al crear se envía a los 9 destinatarios, un correo por persona, con el archivo adjunto. Corregir y anular reenvían el correo marcado como CORRECCIÓN o ANULADA. |
+| Añadir material | `/colegio/materiales` | PIN 0110 (o 1704). | Nombre, correo y al menos un material con cantidad; lugar y motivo opcionales. Llega a Fran y aparece en la lista de la compra como `LZ-0001` con título «Lugar - Motivo - Nombre». Cuando todo está comprado, el solicitante recibe un correo. Sale también en el informe semanal. |
+
+Las listas de correos están en `supabase/functions/_shared/colegioAccess.ts`. Los archivos van en el bucket privado `montaigne-fix-colegio` (máx. 10 MB; fotos, PDF o Word) y se abren con enlaces que caducan en 1-2 minutos. Autorizaciones y circulares se **borran solas a los 12 meses** (registro y archivo), en la misma tarea horaria de los informes (`report-tick`).
+
+PINs del colegio: `MF_COLEGIO_PIN_HASH_ALTA` (1704) y `MF_COLEGIO_PIN_HASH_CONSULTA` (0110), generados con `node scripts/hash-secret.mjs pin`.
 
 ## Correos
 
@@ -176,3 +192,5 @@ npm run dev
 ```
 
 El sitio queda en `http://localhost:5173`. `.env.local` solo lleva `VITE_SUPABASE_URL` y `VITE_SUPABASE_ANON_KEY`. El resto son secretos de Supabase, listados sin valores en `.env.example`.
+
+**Todo en local (sin tocar producción).** Con Docker abierto: `npx supabase@latest start`, secretos de prueba en `supabase/functions/.env` y `npx supabase@latest functions serve --env-file supabase/functions/.env`. Para que la web apunte ahí, crea `.env.development.local` con la URL `http://127.0.0.1:54321` y la anon key local (manda sobre `.env.local`; bórralo al terminar). Dos variables solo para local: `MF_DEV_MAIL_LOG=1` no envía correos y deja el texto en `email_log` (ahí se leen los códigos de acceso), y `MF_STORAGE_PUBLIC_URL=http://127.0.0.1:54321` hace que los enlaces de fotos y archivos se abran desde el navegador. Las dos se ignoran fuera de Supabase local o si no se ponen.

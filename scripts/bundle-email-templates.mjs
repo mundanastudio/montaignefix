@@ -22,6 +22,14 @@ const files = [
   ["duplicado.txt", "duplicadoTxt"],
   ["asignado.html", "asignadoHtml"],
   ["asignado.txt", "asignadoTxt"],
+  ["material-nuevo.html", "materialNuevoHtml"],
+  ["material-nuevo.txt", "materialNuevoTxt"],
+  ["material-comprado.html", "materialCompradoHtml"],
+  ["material-comprado.txt", "materialCompradoTxt"],
+  ["circular.html", "circularHtml"],
+  ["circular.txt", "circularTxt"],
+  ["codigo.html", "codigoHtml"],
+  ["codigo.txt", "codigoTxt"],
 ]
 const body = files
   .map(([name, key]) => {

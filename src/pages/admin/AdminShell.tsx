@@ -229,7 +229,7 @@ export function AdminShell() {
           <span className={styles.count}>{pendingCount ?? "…"}</span>
           <span className="visually-hidden">artículos pendientes</span>
         </Link>
-        <Button variant="accent" onClick={() => navigate("/")}>
+        <Button variant="accent" onClick={() => navigate("/gestion/nuevo")}>
           Crear incidencia
         </Button>
         <Button variant="secondary" disabled={reporting} onClick={() => void sendReport()}>

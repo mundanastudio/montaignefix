@@ -258,7 +258,9 @@ export function TicketDetail() {
   const terminal = TERMINAL.has(ticket.status)
   const gestion = notes.filter((item) => item.kind === "gestion")
   const internas = notes.filter((item) => item.kind === "interna")
-  const back = { pathname: "/gestion", search: params.toString() }
+  const backParams = new URLSearchParams(params)
+  backParams.delete("aviso")
+  const back = { pathname: "/gestion", search: backParams.toString() }
   const query = duplicateQuery.trim().toLowerCase()
   const choices = openTickets.filter((item) => {
     if (!query) return true
@@ -270,6 +272,7 @@ export function TicketDetail() {
       <Link className={styles.back} to={back}>
         Volver al listado
       </Link>
+      {params.get("aviso") && <Alert tone="warning">Parte creado, pero sin asignar: {params.get("aviso")}</Alert>}
       <header>
         <div className={styles.badges}>
           <h2>{ticket.code}</h2>

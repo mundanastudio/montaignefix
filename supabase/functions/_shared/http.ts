@@ -76,3 +76,11 @@ export async function handle(req: Request, run: () => Promise<Response>): Promis
     return json(500, { ok: false, message: "No se ha podido completar. Inténtalo de nuevo." })
   }
 }
+
+/** Solo local: los enlaces firmados salen con el host interno (kong). MF_STORAGE_PUBLIC_URL lo cambia. */
+export function publicStorageUrl(url: string): string {
+  const base = (Deno.env.get("MF_STORAGE_PUBLIC_URL") ?? "").trim().replace(/\/+$/, "")
+  const internal = (Deno.env.get("SUPABASE_URL") ?? "").trim().replace(/\/+$/, "")
+  if (!base || !internal || !url.startsWith(internal)) return url
+  return base + url.slice(internal.length)
+}

@@ -144,3 +144,18 @@
     scroll-margin-top: calc(var(--header-height-desktop) + env(safe-area-inset-top, 0px) + var(--space-4));
   }
 }
+
+.assign {
+  display: grid;
+  gap: var(--space-2, 8px);
+}
+
+.select {
+  min-height: 48px;
+  padding: 0 12px;
+  border: 1px solid var(--color-border, #dfe3ee);
+  border-radius: 10px;
+  background: #fff;
+  font: inherit;
+  color: inherit;
+}

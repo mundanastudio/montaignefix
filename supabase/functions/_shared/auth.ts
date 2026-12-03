@@ -23,13 +23,38 @@ export interface Staff {
 
 type Credential = "pin" | string
 
-interface TokenPayload {
-  typ: "gate" | "team" | "admin"
+/**
+ * gate/team/admin: equipo y gestión.
+ * colegio: PIN de /colegio (sub = "alta" 1704 o "consulta" 0110), 12 h.
+ * auth: código por correo para autorizaciones (sub = email, scope = alta|consulta).
+ */
+export interface TokenPayload {
+  typ: "gate" | "team" | "admin" | "colegio" | "auth"
   sub?: string
+  scope?: "alta" | "consulta"
   exp: number
   ver: number
   cred: Credential
 }
+
+export type AttemptKind = "pin" | "password" | "colegio" | "codigo"
+
+const COLEGIO_PIN_HASH: Record<string, string> = {
+  alta: "MF_COLEGIO_PIN_HASH_ALTA",
+  consulta: "MF_COLEGIO_PIN_HASH_CONSULTA",
+}
+
+export function colegioPinHash(role: string): string | undefined {
+  const name = COLEGIO_PIN_HASH[role]
+  const value = name ? Deno.env.get(name) : undefined
+  return value && value.startsWith("pbkdf2_sha256$") ? value : undefined
+}
+
+const HOUR_MS = 60 * 60 * 1000
+/** Sesión de consulta (PIN de colegio o código de autorizaciones). */
+export const COLEGIO_SESSION_MS = 12 * HOUR_MS
+/** Alta/edición de autorizaciones: el código se pide siempre; el token vive poco y solo en memoria. */
+export const AUTH_ALTA_SESSION_MS = 30 * 60 * 1000
 
 const ORDER = ["fran", "agustin", "andres", "curro"]
 
@@ -109,6 +134,11 @@ export function pinLength(): number {
 }
 
 function credentialOf(typ: TokenPayload["typ"], sub?: string): Credential {
+  if (typ === "auth") return "otp"
+  if (typ === "colegio") {
+    if (!sub || !colegioPinHash(sub)) throw new HttpError(401, { ok: false, message: expiredMessage("colegio") })
+    return `colegio-${sub}`
+  }
   if (typ === "admin") {
     if (!sub || !passwordHash(sub)) {
       throw new HttpError(401, { ok: false, message: "Elige quién eres." })
@@ -125,7 +155,13 @@ function credentialOf(typ: TokenPayload["typ"], sub?: string): Credential {
 function hashOf(credential: Credential): string {
   if (credential === "pin") return Deno.env.get("MF_TEAM_PIN_HASH") ?? ""
   if (credential.startsWith("pin-")) return ownPinHash(credential.slice(4)) ?? ""
+  if (credential.startsWith("colegio-")) return colegioPinHash(credential.slice(8)) ?? ""
   return passwordHash(credential) ?? ""
+}
+
+/** HMAC con el secreto de sesión, en base64url. Sirve para guardar códigos de un solo uso sin dejarlos en claro. */
+export async function secretDigest(message: string): Promise<string> {
+  return bytesToB64url(await hmac(sessionSecret(), `mf-code:${message}`))
 }
 
 /** HMAC corto del hash. La tabla guarda esto, nunca el hash. */
@@ -136,6 +172,7 @@ async function credentialFingerprint(hash: string): Promise<string> {
 
 function expiredMessage(typ: TokenPayload["typ"]): string {
   if (typ === "admin") return "Tu sesión ha caducado, vuelve a introducir la contraseña."
+  if (typ === "auth") return "Tu acceso ha caducado. Pide un código nuevo."
   return "Tu sesión ha caducado, vuelve a introducir el PIN."
 }
 
@@ -189,16 +226,27 @@ export async function bumpTeamSessions(): Promise<void> {
   }
 }
 
-export async function signToken(typ: TokenPayload["typ"], sub?: string): Promise<string> {
-  const lifetime = typ === "admin" ? days("MF_ADMIN_SESSION_DAYS", 7) : days("MF_TEAM_SESSION_DAYS", 30)
+export async function signToken(
+  typ: TokenPayload["typ"],
+  sub?: string,
+  options: { scope?: "alta" | "consulta"; lifetimeMs?: number } = {},
+): Promise<string> {
+  const lifetimeMs =
+    options.lifetimeMs ??
+    (typ === "admin"
+      ? days("MF_ADMIN_SESSION_DAYS", 7) * DAY_MS
+      : typ === "colegio" || typ === "auth"
+        ? COLEGIO_SESSION_MS
+        : days("MF_TEAM_SESSION_DAYS", 30) * DAY_MS)
   const cred = credentialOf(typ, sub)
   const payload: TokenPayload = {
     typ,
-    exp: Math.floor((Date.now() + lifetime * DAY_MS) / 1000),
-    ver: await syncCredential(cred),
+    exp: Math.floor((Date.now() + lifetimeMs) / 1000),
+    ver: cred === "otp" ? 0 : await syncCredential(cred),
     cred,
   }
   if (sub) payload.sub = sub
+  if (options.scope) payload.scope = options.scope
   const body = bytesToB64url(encoder.encode(JSON.stringify(payload)))
   const signature = bytesToB64url(await hmac(sessionSecret(), body))
   return `${body}.${signature}`
@@ -216,7 +264,18 @@ export async function verifyToken(token: string, expected: TokenPayload["typ"][]
     throw new HttpError(401, { ok: false, message: "La sesión ha caducado. Vuelve a entrar." })
   }
   if (!expected.includes(payload.typ) || payload.exp * 1000 <= Date.now()) {
-    throw new HttpError(401, { ok: false, message: expiredMessage(payload.typ === "admin" ? "admin" : "team") })
+    throw new HttpError(401, { ok: false, message: expiredMessage(payload.typ) })
+  }
+  if (payload.typ === "auth") {
+    // Código por correo: sin versión de credencial; la lista de correos se comprueba en cada uso.
+    if (payload.cred !== "otp" || typeof payload.sub !== "string" || (payload.scope !== "alta" && payload.scope !== "consulta")) {
+      throw new HttpError(401, { ok: false, message: expiredMessage("auth") })
+    }
+    return payload
+  }
+  if (payload.cred === "otp") throw new HttpError(401, { ok: false, message: expiredMessage(payload.typ) })
+  if (payload.typ === "colegio" && payload.cred !== `colegio-${payload.sub ?? ""}`) {
+    throw new HttpError(401, { ok: false, message: expiredMessage("colegio") })
   }
   if (typeof payload.cred !== "string" || !hashOf(payload.cred)) {
     throw new HttpError(401, { ok: false, message: expiredMessage(payload.typ) })
@@ -269,7 +328,7 @@ export async function assertConfigured(hash: string | undefined): Promise<string
   return hash
 }
 
-async function globalFailureState(kind: "pin" | "password"): Promise<{ count: number; newest: string | null }> {
+async function globalFailureState(kind: AttemptKind): Promise<{ count: number; newest: string | null }> {
   const since = new Date(Date.now() - LOCK_MS).toISOString()
   const { count, error } = await db()
     .from("login_attempts")
@@ -293,7 +352,7 @@ async function globalFailureState(kind: "pin" | "password"): Promise<{ count: nu
   return { count: count ?? 0, newest: typeof newest === "string" ? newest : null }
 }
 
-async function failureRows(kind: "pin" | "password", subject: string) {
+async function failureRows(kind: AttemptKind, subject: string) {
   const since = new Date(Date.now() - LOCK_MS).toISOString()
   const { data, error } = await db()
     .from("login_attempts")
@@ -319,7 +378,7 @@ function consecutiveFailures(rows: { success: boolean; created_at: string }[]): 
   return failures
 }
 
-export async function assertNotLocked(kind: "pin" | "password", subject: string): Promise<void> {
+export async function assertNotLocked(kind: AttemptKind, subject: string): Promise<void> {
   const own = await failureRows(kind, subject)
   if (consecutiveFailures(own) >= MAX_FAILURES) {
     const until = new Date(new Date(own[0]!.created_at).getTime() + LOCK_MS)
@@ -338,9 +397,32 @@ export async function assertNotLocked(kind: "pin" | "password", subject: string)
   }
 }
 
-async function notifyLock(kind: "pin" | "password"): Promise<void> {
+const LOCK_TEXT: Record<AttemptKind, { notice: string; subject: string; text: string }> = {
+  pin: {
+    notice: "pin_lock",
+    subject: "Montaigne Fix: PIN bloqueado un rato",
+    text: "Alguien ha fallado el PIN del equipo muchas veces seguidas. La entrada con PIN queda bloqueada 15 minutos. Las sesiones ya abiertas siguen, y la contraseña de gestión no se bloquea por esto.",
+  },
+  password: {
+    notice: "password_lock",
+    subject: "Montaigne Fix: contraseña de gestión bloqueada un rato",
+    text: "Alguien ha fallado la contraseña de gestión muchas veces seguidas. La entrada con contraseña queda bloqueada 15 minutos. Las sesiones ya abiertas siguen, y el PIN del equipo no se bloquea por esto.",
+  },
+  colegio: {
+    notice: "colegio_lock",
+    subject: "Montaigne Fix: PIN de /colegio bloqueado un rato",
+    text: "Alguien ha fallado el PIN de /colegio (1704 o 0110) muchas veces seguidas. La entrada con ese PIN queda bloqueada 15 minutos. El resto de accesos no se bloquea.",
+  },
+  codigo: {
+    notice: "codigo_lock",
+    subject: "Montaigne Fix: códigos de autorizaciones bloqueados un rato",
+    text: "Alguien ha fallado muchas veces el código de acceso a las autorizaciones. La entrada con código queda bloqueada 15 minutos.",
+  },
+}
+
+async function notifyLock(kind: AttemptKind): Promise<void> {
   const since = new Date(Date.now() - LOCK_MS).toISOString()
-  const notice = kind === "pin" ? "pin_lock" : "password_lock"
+  const { notice, subject, text } = LOCK_TEXT[kind]
   const { data: sent } = await db().from("security_notices").select("id").eq("kind", notice).gte("created_at", since).limit(1)
   if ((sent ?? []).length > 0) return
   const { error } = await db().from("security_notices").insert({ kind: notice })
@@ -352,13 +434,10 @@ async function notifyLock(kind: "pin" | "password"): Promise<void> {
   const to = typeof data?.email === "string" ? data.email : ""
   if (!to) return
   const { sendNotice } = await import("./email.ts")
-  const text = kind === "pin"
-    ? "Alguien ha fallado el PIN del equipo muchas veces seguidas. La entrada con PIN queda bloqueada 15 minutos. Las sesiones ya abiertas siguen, y la contraseña de gestión no se bloquea por esto."
-    : "Alguien ha fallado la contraseña de gestión muchas veces seguidas. La entrada con contraseña queda bloqueada 15 minutos. Las sesiones ya abiertas siguen, y el PIN del equipo no se bloquea por esto."
-  await sendNotice(to, kind === "pin" ? "Montaigne Fix: PIN bloqueado un rato" : "Montaigne Fix: contraseña de gestión bloqueada un rato", text)
+  await sendNotice(to, subject, text)
 }
 
-export async function recordAttempt(kind: "pin" | "password", subject: string, success: boolean): Promise<void> {
+export async function recordAttempt(kind: AttemptKind, subject: string, success: boolean): Promise<void> {
   const { error } = await db().from("login_attempts").insert({ kind, subject, success })
   if (error) console.error("record", error.code)
   const cutoff = new Date(Date.now() - 2 * DAY_MS).toISOString()

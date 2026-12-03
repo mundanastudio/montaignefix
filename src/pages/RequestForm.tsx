@@ -25,8 +25,27 @@ function CheckIcon() {
 
 const EMPTY = { name: "", email: "", description: "", location: "", notes: "" }
 
-export function RequestForm() {
+export interface AssignOption {
+  id: string
+  name: string
+  combo: boolean
+}
+
+export type GestionSubmitResult =
+  | { ok: true; code: string; assignError?: string | null }
+  | { ok: false; message: string; fields?: Record<string, string> }
+
+/** Modo Gestión (/gestion/nuevo): solicitante = el gestor, sin RGPD, con asignación. */
+export interface GestionMode {
+  requester: string
+  technicians: AssignOption[]
+  submit: (fields: { description: string; location: string; notes: string }, photos: Blob[], staffId: string) => Promise<GestionSubmitResult>
+  onDone: (code: string, assignError?: string | null) => void
+}
+
+export function RequestForm({ gestion }: { gestion?: GestionMode } = {}) {
   const [fields, setFields] = useState(EMPTY)
+  const [staffId, setStaffId] = useState("")
   const [rgpd, setRgpd] = useState(false)
   const [photos, setPhotos] = useState<PhotoState[]>([])
   const [compressing, setCompressing] = useState(false)
@@ -167,7 +186,9 @@ export function RequestForm() {
   async function onSubmit(event: FormEvent) {
     event.preventDefault()
     setFormError(null)
-    const found = validateTicket({ ...fields, rgpd })
+    const found = gestion
+      ? validateTicket({ ...fields, name: gestion.requester, email: "gestion@grupomontaigne.com", rgpd: true })
+      : validateTicket({ ...fields, rgpd })
     if (photoError) found.photo = photoError
     setErrors(found)
     if (Object.keys(found).length > 0 || compressing) {
@@ -177,6 +198,22 @@ export function RequestForm() {
     }
 
     setSending(true)
+    if (gestion) {
+      try {
+        const result = await gestion.submit(fields, photos.map((item) => item.blob), staffId)
+        if (!result.ok) {
+          if (result.fields) setErrors(result.fields)
+          setFormError(result.message)
+          if (result.fields) setFocusId(firstErrorId(result.fields))
+          return
+        }
+        clearForm()
+        gestion.onDone(result.code, result.assignError)
+      } finally {
+        setSending(false)
+      }
+      return
+    }
     try {
       const result = await createTicket(fields, photos.map((item) => item.blob))
       if (!result.ok) {
@@ -197,12 +234,18 @@ export function RequestForm() {
   return (
     <div className={styles.page}>
       <header className={styles.intro}>
-        <h1>Abrir un parte</h1>
-        <p className={styles.lead}>Cuéntanos qué se ha estropeado y dónde. El equipo de mantenimiento lo verá enseguida.</p>
+        <h1>{gestion ? "Nuevo parte de gestión" : "Abrir un parte"}</h1>
+        <p className={styles.lead}>
+          {gestion
+            ? `Lo abres como ${gestion.requester}. No se envía correo de recibido. Puedes asignarlo ya.`
+            : "Cuéntanos qué se ha estropeado y dónde. El equipo de mantenimiento lo verá enseguida."}
+        </p>
       </header>
 
       <Card>
         <form className={styles.form} noValidate onSubmit={onSubmit}>
+          {!gestion && (
+          <>
           <Input
             id="parte-name"
             label="Nombre"
@@ -228,6 +271,8 @@ export function RequestForm() {
             hint="Te escribiremos a este email cuando esté solucionado."
             onChange={(e) => set("email", e.target.value)}
           />
+          </>
+          )}
           <Textarea
             id="parte-description"
             label="Reparación necesaria"
@@ -318,6 +363,32 @@ export function RequestForm() {
             onChange={(e) => set("notes", e.target.value)}
           />
 
+          {gestion && (
+            <label className={styles.assign}>
+              <span className={styles.photoLabel}>
+                Asignar a <span className={styles.optional}>(opcional)</span>
+              </span>
+              <select id="parte-assign" className={styles.select} value={staffId} disabled={sending} onChange={(e) => setStaffId(e.target.value)}>
+                <option value="">Sin asignar</option>
+                <optgroup label="Persona">
+                  {gestion.technicians.filter((item) => !item.combo).map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {item.name}
+                    </option>
+                  ))}
+                </optgroup>
+                <optgroup label="Equipo">
+                  {gestion.technicians.filter((item) => item.combo).map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {item.name}
+                    </option>
+                  ))}
+                </optgroup>
+              </select>
+            </label>
+          )}
+
+          {!gestion && (
           <div className={`${styles.rgpd} ${errors.rgpd ? styles.rgpdInvalid : ""}`}>
             <label className={styles.rgpdLabel} htmlFor={rgpdId}>
               <input
@@ -344,13 +415,14 @@ export function RequestForm() {
               </p>
             )}
           </div>
+          )}
 
           {formError && (
             <Alert tone="error">{formError}</Alert>
           )}
 
           <Button type="submit" size="lg" fullWidth loading={sending} disabled={compressing || sending}>
-            {sending ? "Enviando…" : "Enviar parte"}
+            {sending ? "Enviando…" : gestion ? "Crear parte" : "Enviar parte"}
           </Button>
         </form>
       </Card>

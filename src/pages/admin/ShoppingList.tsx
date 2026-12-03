@@ -11,6 +11,8 @@ import styles from "./Admin.module.css"
 interface PendingItem {
   id: string
   description: string
+  quantity: number
+  kind: "parte" | "colegio"
   requestedBy: string
   createdAt: string
   ticketId: string
@@ -22,6 +24,8 @@ interface PendingItem {
 interface RecentItem {
   id: string
   description: string
+  quantity: number
+  kind: "parte" | "colegio"
   requestedBy: string
   purchasedBy: string | null
   purchasedAt: string
@@ -32,6 +36,7 @@ interface RecentItem {
 
 interface Group {
   ticketId: string
+  kind: "parte" | "colegio"
   code: string
   repair: string
   location: string
@@ -43,6 +48,7 @@ function groupItems(items: PendingItem[]): Group[] {
   for (const item of items) {
     const current = groups.get(item.ticketId) ?? {
       ticketId: item.ticketId,
+      kind: item.kind,
       code: item.code,
       repair: item.repair,
       location: item.location,
@@ -115,7 +121,7 @@ export function ShoppingList() {
     const ids = [...selected]
     setBusy(true)
     setError(null)
-    const result = await call<{ changed?: number }>("admin-mark-purchased", { ids })
+    const result = await call<{ changed?: number; notified?: number }>("admin-mark-purchased", { ids })
     setBusy(false)
     if (!result.ok) {
       if (!result.expired) setError(result.message)
@@ -124,12 +130,14 @@ export function ShoppingList() {
     setConfirmBuy(false)
     setSelected(new Set())
     const changed = result.changed ?? 0
+    const notified = result.notified ?? 0
     setNotice(
-      changed < ids.length
+      (changed < ids.length
         ? `Se han marcado ${changed} de ${ids.length}. El resto ya no estaba pendiente.`
         : changed === 1
           ? "1 artículo marcado como comprado."
-          : `${changed} artículos marcados como comprados.`,
+          : `${changed} artículos marcados como comprados.`) +
+        (notified > 0 ? ` Se ha avisado por correo a ${notified === 1 ? "quien pidió el material del colegio" : `${notified} solicitantes del colegio`}.` : ""),
     )
     setLoading(true)
     await load()
@@ -176,9 +184,13 @@ export function ShoppingList() {
           <section key={group.ticketId} className={styles.shop}>
             <div className={styles.shopHead}>
               <p className={styles.shopTitle}>
-                <Link className={styles.code} to={`/gestion/${group.code}`}>
-                  {group.code}
-                </Link>
+                {group.kind === "colegio" ? (
+                  <span className={styles.code}>{group.code}</span>
+                ) : (
+                  <Link className={styles.code} to={`/gestion/${group.code}`}>
+                    {group.code}
+                  </Link>
+                )}
                 <span>{group.location}</span>
               </p>
               <GroupCheck group={group} selected={selected} onToggle={toggleGroup} />
@@ -186,7 +198,7 @@ export function ShoppingList() {
             {group.items.map((item) => (
               <label key={item.id} className={styles.shopItem}>
                 <input type="checkbox" checked={selected.has(item.id)} onChange={() => toggle(item.id)} />
-                <span>{item.description}</span>
+                <span>{itemLabel(item)}</span>
               </label>
             ))}
           </section>
@@ -204,10 +216,14 @@ export function ShoppingList() {
         recent.map((item) => (
           <article key={item.id} className={styles.block}>
             <div>
-              <Link className={styles.code} to={`/gestion/${item.code}`}>
-                {item.code}
-              </Link>
-              <p className={styles.pre}>{item.description}</p>
+              {item.kind === "colegio" ? (
+                <span className={styles.code}>{item.code}</span>
+              ) : (
+                <Link className={styles.code} to={`/gestion/${item.code}`}>
+                  {item.code}
+                </Link>
+              )}
+              <p className={styles.pre}>{itemLabel(item)}</p>
               <p className={styles.muted}>
                 {item.location} · lo pidió {item.requestedBy} · comprado {formatWhen(item.purchasedAt)}
                 {item.purchasedBy ? ` por ${item.purchasedBy}` : ""}
@@ -237,10 +253,15 @@ export function ShoppingList() {
         onCancel={() => setUndo(null)}
         onAccept={() => void unmark()}
       >
-        <p>Vas a devolver «{undo?.description}» a la lista de pendientes.</p>
+        <p>Vas a devolver «{undo ? itemLabel(undo) : ""}» a la lista de pendientes.</p>
       </Confirm>
     </div>
   )
+}
+
+/** Material del colegio (LZ): siempre con cantidad. Partes: cantidad solo si es más de 1. */
+function itemLabel(item: { description: string; quantity: number; kind: "parte" | "colegio" }): string {
+  return item.kind === "colegio" || item.quantity > 1 ? `${item.quantity} × ${item.description}` : item.description
 }
 
 function GroupCheck({

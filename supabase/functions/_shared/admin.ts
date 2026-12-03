@@ -1,6 +1,6 @@
 // Panel de gerencia. El actor se fija dentro de la función SQL, no aquí.
 import { type Staff, requirePerson } from "./auth.ts"
-import { HttpError, admin, db, handle, json, readJson, text } from "./http.ts"
+import { HttpError, admin, db, handle, json, publicStorageUrl, readJson, text } from "./http.ts"
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 
@@ -62,7 +62,7 @@ export async function signPhoto(path: unknown): Promise<string | null> {
   if (typeof path !== "string" || path === "") return null
   const { data, error } = await admin().storage.from("montaigne-fix-fotos").createSignedUrl(path, 60 * 60)
   if (error || !data?.signedUrl) return null
-  return data.signedUrl
+  return publicStorageUrl(data.signedUrl)
 }
 
 export function serveAdmin(run: (staff: Staff, body: Record<string, unknown>) => Promise<Record<string, unknown>>) {

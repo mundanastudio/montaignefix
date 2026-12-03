@@ -200,7 +200,7 @@ async function shoppingTable(
 ) {
   const { data } = await db()
     .from("shopping_items")
-    .select("description, created_at, purchased_at, requested_by, ticket_id")
+    .select("description, quantity, created_at, purchased_at, requested_by, ticket_id, request_id")
     .eq("status", kind)
     .order(kind === "comprado" ? "purchased_at" : "created_at", { ascending: true })
   let items = data ?? []
@@ -209,23 +209,32 @@ async function shoppingTable(
     const endMs = end.getTime()
     items = items.filter((item) => inWindow(item.purchased_at ? String(item.purchased_at) : null, startMs, endMs))
   }
-  const ids = [...new Set(items.map((item) => String(item.ticket_id)))]
+  const ids = [...new Set(items.filter((item) => item.ticket_id).map((item) => String(item.ticket_id)))]
   const { data: tickets } = ids.length
     ? await db().from("tickets").select("id, code, location").in("id", ids)
     : { data: [] }
   const places = new Map((tickets ?? []).map((ticket) => [String(ticket.id), ticket]))
+  // Solicitudes del colegio (LZ-xxxx): título "Lugar - Motivo - Nombre".
+  const requestIds = [...new Set(items.filter((item) => item.request_id).map((item) => String(item.request_id)))]
+  const { data: requests } = requestIds.length
+    ? await db().from("material_requests").select("id, code, requester_name, place, reason").in("id", requestIds)
+    : { data: [] }
+  const lz = new Map((requests ?? []).map((request) => [String(request.id), request]))
   return items.map((item) => {
-    const ticket = places.get(String(item.ticket_id))
+    const ticket = item.ticket_id ? places.get(String(item.ticket_id)) : undefined
+    const request = item.request_id ? lz.get(String(item.request_id)) : undefined
     const times =
       kind === "comprado"
-        ? `Solicitado: ${whenDate(String(item.created_at))}\nComprado: ${whenDate(item.purchased_at ? String(item.purchased_at) : null)}`
+        ? `Solicitado: ${whenDate(String(item.created_at))}
+Comprado: ${whenDate(item.purchased_at ? String(item.purchased_at) : null)}`
         : when(String(item.created_at))
-    return [
-      String(item.description),
-      `${ticket?.code ?? "—"} · ${ticket?.location ?? ""}`,
-      staff.get(String(item.requested_by)) ?? "",
-      times,
-    ]
+    const quantity = Number(item.quantity) || 1
+    const article = request || quantity > 1 ? `${quantity} × ${String(item.description)}` : String(item.description)
+    const origin = request
+      ? `${request.code} · ${[request.place, request.reason, request.requester_name].filter((part) => typeof part === "string" && part.trim()).join(" - ")}`
+      : `${ticket?.code ?? "—"} · ${ticket?.location ?? ""}`
+    const who = request ? String(request.requester_name) : (staff.get(String(item.requested_by)) ?? "")
+    return [article, origin, who, times]
   })
 }
 
@@ -320,8 +329,8 @@ async function weeklyPackage(start: Date, end: Date) {
   const subtitle = `${fechaLarga(start.toISOString())} al ${fechaLarga(end.toISOString())}`
   const headers = ["Código", "Reparación", "Lugar", "Prioridad", "Estado", "Asignado", "Fechas/Tiempo"]
   const ticketWidths = [52, 88, 58, 48, 55, 94, 120]
-  const shopBought = ["Artículo", "Incidencia", "Quién lo pidió", "Tiempos"]
-  const shopPending = ["Artículo", "Incidencia", "Quién lo pidió", "Solicitado desde"]
+  const shopBought = ["Artículo", "Incidencia / Solicitud", "Quién lo pidió", "Tiempos"]
+  const shopPending = ["Artículo", "Incidencia / Solicitud", "Quién lo pidió", "Solicitado desde"]
   const shopWidths = [145, 140, 100, 130]
   const doneRows = done.map((row) => rowCells(row, staff, doneDates(row)))
   const openRows = open.map((row) => rowCells(row, staff, openDates(row)))

@@ -1,0 +1,15 @@
+{{etiqueta}}
+
+{{entradilla}}
+
+LUGAR:        {{lugar}}
+FECHA Y HORA: {{fecha_hora}}
+
+{{texto}}
+<!--IF:anulada-->
+ESTA CIRCULAR QUEDA ANULADA. No hay que hacer lo que pedía.
+<!--ENDIF:anulada-->
+IMPORTANTE: lee el archivo adjunto ({{archivo}}) antes del {{fecha_hora}}.
+
+--
+Montaigne Fix · Colegio Montaigne de Sevilla · powered by Mundana Studio
