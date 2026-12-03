@@ -63,7 +63,19 @@ export function PinGate({
   }
 
   const allowed = session && (need === "consulta" || session.role === "alta")
-  if (allowed) return <>{children({ ...session, exit })}</>
+  if (allowed) {
+    return (
+      <>
+        {children({ ...session, exit })}
+        <div className={styles.switchPin}>
+          <span className={styles.muted}>Has entrado con el PIN {session.role === "alta" ? "de alta" : "de consulta"}.</span>
+          <Button variant="ghost" onClick={exit}>
+            Cambiar de PIN
+          </Button>
+        </div>
+      </>
+    )
+  }
 
   return (
     <div className={styles.page}>

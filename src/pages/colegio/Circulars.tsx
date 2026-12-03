@@ -49,7 +49,14 @@ export function CircularsHome() {
                 Consultar circulares
               </Button>
             </div>
-            {session.role !== "alta" && <p className={styles.muted}>Con tu PIN puedes consultar. Crear circulares es solo para recepción y gestión.</p>}
+            {session.role !== "alta" && (
+              <>
+                <p className={styles.muted}>Con este PIN puedes consultar. Para crear circulares, entra con el PIN de alta.</p>
+                <Button variant="ghost" fullWidth onClick={session.exit}>
+                  Entrar con el PIN de alta
+                </Button>
+              </>
+            )}
           </Card>
         </div>
       )}
