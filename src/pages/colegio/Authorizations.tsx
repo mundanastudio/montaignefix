@@ -69,9 +69,11 @@ function AuthorizationForm({
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [done, setDone] = useState(false)
+  const [duplicate, setDuplicate] = useState<string | null>(null)
 
-  async function submit(event: FormEvent) {
-    event.preventDefault()
+  async function submit(event?: FormEvent, replace = false) {
+    event?.preventDefault()
+    setDuplicate(null)
     const found: Record<string, string> = {}
     if (studentName.trim().length < 3) found.studentName = "Escribe el nombre completo del alumno."
     if (!exitDate) found.exitDate = "Indica la fecha de salida."
@@ -89,6 +91,7 @@ function AuthorizationForm({
       form.set("exitTime", exitTime)
       form.set("course", course.trim())
       form.set("group", group.trim())
+      if (replace) form.set("replace", "1")
       if (file) {
         const prepared = await prepareFile(file)
         form.set("file", prepared.blob, prepared.name)
@@ -97,6 +100,10 @@ function AuthorizationForm({
       if (!result.ok) {
         if (result.expired) {
           session.exit()
+          return
+        }
+        if (result.data?.duplicate === true) {
+          setDuplicate(result.message)
           return
         }
         setErrors(result.fields ?? {})
@@ -152,6 +159,24 @@ function AuthorizationForm({
         )}
       </form>
       <Modal
+        open={duplicate !== null}
+        onClose={() => setDuplicate(null)}
+        title="Ya hay una autorización de este alumno"
+        actions={
+          <>
+            <Button variant="danger" size="lg" fullWidth loading={busy} disabled={busy} onClick={() => void submit(undefined, true)}>
+              Borrar la anterior y guardar esta
+            </Button>
+            <Button variant="ghost" fullWidth disabled={busy} onClick={() => setDuplicate(null)}>
+              Cancelar
+            </Button>
+          </>
+        }
+      >
+        <p>{duplicate}</p>
+        <p>Úsalo cuando cambie la persona que recoge al alumno o se renueve la autorización.</p>
+      </Modal>
+      <Modal
         open={done}
         onClose={onSaved}
         title={initial ? "Autorización actualizada" : "Autorización guardada"}
@@ -188,24 +213,17 @@ export function AuthorizationListPage() {
 }
 
 function AuthorizationList({ session }: { session: Session }) {
-  const [view, setView] = useState<"hoy" | "todas">("hoy")
   const [query, setQuery] = useState("")
-  const [date, setDate] = useState("")
   const [items, setItems] = useState<Authorization[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [editing, setEditing] = useState<Authorization | null>(null)
   const [reload, setReload] = useState(0)
-  const today = todayMadrid()
 
   useEffect(() => {
     let active = true
     const timer = window.setTimeout(() => {
       setItems(null)
-      void colegioPost<{ authorizations: Authorization[] }>(
-        "auth-list",
-        { q: query, date: view === "hoy" ? today : date },
-        session.token,
-      ).then((result) => {
+      void colegioPost<{ authorizations: Authorization[] }>("auth-list", { q: query }, session.token).then((result) => {
         if (!active) return
         if (!result.ok) {
           if (result.expired) session.exit()
@@ -221,7 +239,7 @@ function AuthorizationList({ session }: { session: Session }) {
       active = false
       window.clearTimeout(timer)
     }
-  }, [query, date, view, today, session, reload])
+  }, [query, session, reload])
 
   if (editing) {
     return (
@@ -264,39 +282,25 @@ function AuthorizationList({ session }: { session: Session }) {
           Salir
         </Button>
       </header>
-      <div className={styles.tabs} role="tablist" aria-label="Vista">
-        <Button variant={view === "hoy" ? "primary" : "secondary"} aria-pressed={view === "hoy"} onClick={() => setView("hoy")}>
-          Salen hoy
-        </Button>
-        <Button variant={view === "todas" ? "primary" : "secondary"} aria-pressed={view === "todas"} onClick={() => setView("todas")}>
-          Todas
-        </Button>
-      </div>
-      <div className={styles.filters}>
-        <input
-          className={styles.control}
-          type="search"
-          placeholder="Buscar por nombre del alumno"
-          aria-label="Buscar por nombre del alumno"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-        />
-        {view === "todas" && (
-          <input className={styles.control} type="date" aria-label="Fecha de salida" value={date} onChange={(e) => setDate(e.target.value)} />
-        )}
-      </div>
+      <input
+        className={styles.control}
+        type="search"
+        placeholder="Buscar por nombre, curso o clase"
+        aria-label="Buscar por nombre, curso o clase"
+        value={query}
+        onChange={(e) => setQuery(e.target.value)}
+      />
       {error && <Alert tone="error">{error}</Alert>}
       {items === null && (
         <p className={styles.muted}>
           <Spinner label="Cargando" /> Cargando…
         </p>
       )}
-      {items?.length === 0 && <Alert>{view === "hoy" ? "Hoy no sale nadie con autorización." : "No hay autorizaciones con esos datos."}</Alert>}
+      {items?.length === 0 && <Alert>{query.trim() ? "No hay autorizaciones con esos datos." : "Todavía no hay autorizaciones."}</Alert>}
       <div className={styles.cards}>
         {items?.map((item) => (
           <article key={item.id} className={styles.card}>
             <div className={styles.row}>
-              {item.exitDate === today && <span className={`${styles.chip} ${styles.chipToday}`}>Sale hoy</span>}
               {[item.course, item.group].filter(Boolean).length > 0 && <span className={styles.chip}>{[item.course, item.group].filter(Boolean).join(" · ")}</span>}
             </div>
             <p className={styles.cardTitle}>{item.studentName}</p>

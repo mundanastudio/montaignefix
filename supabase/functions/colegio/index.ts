@@ -347,11 +347,9 @@ async function codeVerify(body: Record<string, unknown>): Promise<Response> {
 // ---------------------------------------------------------------------------
 async function authList(req: Request, body: Record<string, unknown>): Promise<Response> {
   const session = await requireAuthEmail(req, "consulta")
-  const date = text(body.date).trim()
-  if (date && !/^\d{4}-\d{2}-\d{2}$/.test(date)) return json(400, { ok: false, message: "La fecha no es válida." })
   const { data, error } = await db().rpc("list_authorizations", {
     p_query: text(body.q).slice(0, 120),
-    p_date: date || null,
+    p_date: null,
     p_limit: 300,
   })
   if (error) throw new HttpError(500, { ok: false, message: "No se han podido cargar las autorizaciones." })
@@ -383,6 +381,33 @@ async function authSave(req: Request, body: Record<string, unknown>, form: FormD
   if (chars(course) > 60) fields.course = "El curso no puede pasar de 60 caracteres."
   if (chars(group) > 60) fields.group = "La clase no puede pasar de 60 caracteres."
   if (Object.keys(fields).length > 0) return fieldsError(fields)
+
+  // Mismo alumno (sin tildes, mayúsculas ni espacios de más): avisa y, si se confirma, sustituye.
+  const excludeId = editing ? id(body.id, "No encontramos esa autorización.") : null
+  const { data: same, error: sameError } = await db().rpc("same_student_authorizations", {
+    p_name: studentName,
+    p_exclude: excludeId,
+  })
+  if (sameError) throw new HttpError(500, { ok: false, message: "No se ha podido comprobar el alumno. Inténtalo de nuevo." })
+  const previous = (Array.isArray(same) ? same : []) as Array<{ id: string; studentName: string; exitDate: string; createdAt: string; filePath: string }>
+  if (previous.length > 0 && text(body.replace) !== "1") {
+    return json(409, {
+      ok: false,
+      duplicate: true,
+      message: `Ya hay una autorización de ${previous[0]!.studentName}. Si continúas, se borrará la anterior.`,
+      previous: previous.map((row) => ({ studentName: row.studentName, exitDate: row.exitDate, createdAt: row.createdAt })),
+    })
+  }
+  const removePrevious = async () => {
+    if (previous.length === 0) return
+    const { error: deleteError } = await db().from("authorizations").delete().in("id", previous.map((row) => row.id))
+    if (deleteError) {
+      console.error("auth-replace", deleteError.code)
+      return
+    }
+    await removeColegioFiles(previous.map((row) => row.filePath))
+  }
+
   const file = await fileFromForm(form, !editing)
 
   const values = {
@@ -410,10 +435,11 @@ async function authSave(req: Request, body: Record<string, unknown>, form: FormD
       await removeColegioFiles([path])
       throw new HttpError(500, { ok: false, message: "No se ha podido guardar la autorización. Inténtalo de nuevo." })
     }
-    return json(200, { ok: true, id: authId })
+    await removePrevious()
+    return json(200, { ok: true, id: authId, replaced: previous.length })
   }
 
-  const authId = id(body.id, "No encontramos esa autorización.")
+  const authId = excludeId!
   const { data: current } = await db().from("authorizations").select("file_path").eq("id", authId).maybeSingle()
   if (!current) return json(404, { ok: false, message: "No encontramos esa autorización." })
   const path = file ? await uploadColegioFile(`autorizaciones/${authId}`, file) : String(current.file_path)
@@ -432,7 +458,8 @@ async function authSave(req: Request, body: Record<string, unknown>, form: FormD
     throw new HttpError(500, { ok: false, message: "No se ha podido guardar la autorización. Inténtalo de nuevo." })
   }
   if (file) await removeColegioFiles([String(current.file_path)])
-  return json(200, { ok: true, id: authId })
+  await removePrevious()
+  return json(200, { ok: true, id: authId, replaced: previous.length })
 }
 
 // ---------------------------------------------------------------------------

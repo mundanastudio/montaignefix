@@ -8,7 +8,7 @@ export type ColegioRole = "alta" | "consulta"
 
 export type ColegioResult<T> =
   | ({ ok: true } & T)
-  | { ok: false; message: string; expired: boolean; fields?: Record<string, string> }
+  | { ok: false; message: string; expired: boolean; fields?: Record<string, string>; data?: Record<string, unknown> }
 
 function tokenExp(token: string): number {
   try {
@@ -93,6 +93,7 @@ async function request<T>(body: BodyInit, token: string | null, json: boolean): 
       message: typeof payload?.message === "string" ? payload.message : "No se ha podido completar. Inténtalo de nuevo.",
       expired: response.status === 401,
       fields: payload?.fields,
+      data: payload ?? undefined,
     }
   }
   return payload as { ok: true } & T
