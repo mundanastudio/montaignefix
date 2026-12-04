@@ -15,7 +15,7 @@ import styles from "./Colegio.module.css"
 export interface Authorization {
   id: string
   studentName: string
-  exitDate: string
+  exitDate: string | null
   exitTime: string | null
   course: string | null
   group: string | null
@@ -60,7 +60,8 @@ function AuthorizationForm({
   onCancel?: () => void
 }) {
   const [studentName, setStudentName] = useState(initial?.studentName ?? "")
-  const [exitDate, setExitDate] = useState(initial?.exitDate ?? todayMadrid())
+  const [noDate, setNoDate] = useState(initial ? initial.exitDate === null : false)
+  const [exitDate, setExitDate] = useState(initial ? (initial.exitDate ?? "") : todayMadrid())
   const [exitTime, setExitTime] = useState(initial?.exitTime ?? "")
   const [course, setCourse] = useState(initial?.course ?? "")
   const [group, setGroup] = useState(initial?.group ?? "")
@@ -76,7 +77,7 @@ function AuthorizationForm({
     setDuplicate(null)
     const found: Record<string, string> = {}
     if (studentName.trim().length < 3) found.studentName = "Escribe el nombre completo del alumno."
-    if (!exitDate) found.exitDate = "Indica la fecha de salida."
+    if (!noDate && !exitDate) found.exitDate = "Indica la fecha de salida o marca «Sin fecha definida»."
     if (!initial && !file) found.file = "Adjunta la foto o el archivo."
     if (file && file.size > COLEGIO_FILE_MAX_BYTES && !file.type.startsWith("image/")) found.file = "El archivo no puede pasar de 10 MB."
     setErrors(found)
@@ -87,7 +88,8 @@ function AuthorizationForm({
       const form = new FormData()
       if (initial) form.set("id", initial.id)
       form.set("studentName", studentName.trim())
-      form.set("exitDate", exitDate)
+      form.set("exitDate", noDate ? "" : exitDate)
+      if (noDate) form.set("noDate", "1")
       form.set("exitTime", exitTime)
       form.set("course", course.trim())
       form.set("group", group.trim())
@@ -121,6 +123,7 @@ function AuthorizationForm({
   function again() {
     setDone(false)
     setStudentName("")
+    setNoDate(false)
     setExitTime("")
     setCourse("")
     setGroup("")
@@ -132,9 +135,35 @@ function AuthorizationForm({
       <form className={styles.form} noValidate onSubmit={(event) => void submit(event)}>
         <Input id="aut-name" label="Nombre completo del alumno" required maxLength={160} value={studentName} error={errors.studentName} onChange={(e) => setStudentName(e.target.value)} />
         <div className={styles.row}>
-          <Input id="aut-date" label="Fecha de salida" type="date" required value={exitDate} error={errors.exitDate} onChange={(e) => setExitDate(e.target.value)} />
+          <Input
+            id="aut-date"
+            label="Fecha de salida"
+            type="date"
+            required={!noDate}
+            disabled={noDate}
+            value={noDate ? "" : exitDate}
+            error={errors.exitDate}
+            onChange={(e) => setExitDate(e.target.value)}
+          />
           <Input id="aut-time" label="Hora de salida (opcional)" type="time" value={exitTime} error={errors.exitTime} onChange={(e) => setExitTime(e.target.value)} />
         </div>
+        <label className={styles.check}>
+          <input
+            type="checkbox"
+            checked={noDate}
+            onChange={(e) => {
+              setNoDate(e.target.checked)
+              setErrors((prev) => {
+                if (!prev.exitDate) return prev
+                const next = { ...prev }
+                delete next.exitDate
+                return next
+              })
+            }}
+          />
+          <span>SIN FECHA DEFINIDA</span>
+          <span className={styles.muted}>(sale todos los días o durante un periodo)</span>
+        </label>
         <div className={styles.row}>
           <Input id="aut-course" label="Curso (opcional)" maxLength={60} value={course} error={errors.course} placeholder="3º Primaria" onChange={(e) => setCourse(e.target.value)} />
           <Input id="aut-group" label="Clase (opcional)" maxLength={60} value={group} error={errors.group} placeholder="B" onChange={(e) => setGroup(e.target.value)} />
@@ -305,7 +334,7 @@ function AuthorizationList({ session }: { session: Session }) {
             </div>
             <p className={styles.cardTitle}>{item.studentName}</p>
             <p className={styles.big}>
-              Salida: {formatDate(item.exitDate)}
+              Salida: {item.exitDate ? formatDate(item.exitDate) : "sin fecha definida"}
               {item.exitTime ? ` a las ${item.exitTime}` : ""}
             </p>
             <p className={styles.muted}>

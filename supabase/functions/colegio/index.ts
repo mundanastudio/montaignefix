@@ -367,15 +367,16 @@ async function authSave(req: Request, body: Record<string, unknown>, form: FormD
   const session = await requireAuthEmail(req, "alta")
   const editing = text(body.id).trim() !== ""
   const studentName = text(body.studentName).replace(/\s+/g, " ").trim()
-  const exitDate = text(body.exitDate).trim()
+  const noDate = text(body.noDate) === "1"
+  const exitDate = noDate ? "" : text(body.exitDate).trim()
   const exitTime = text(body.exitTime).trim()
   const course = text(body.course).trim()
   const group = text(body.group).trim()
   const fields: Record<string, string> = {}
   if (chars(studentName) < 3) fields.studentName = "Escribe el nombre completo del alumno."
   else if (chars(studentName) > 160) fields.studentName = "El nombre no puede pasar de 160 caracteres."
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(exitDate) || Number.isNaN(Date.parse(`${exitDate}T00:00:00Z`))) {
-    fields.exitDate = "Indica la fecha de salida."
+  if (!noDate && (!/^\d{4}-\d{2}-\d{2}$/.test(exitDate) || Number.isNaN(Date.parse(`${exitDate}T00:00:00Z`)))) {
+    fields.exitDate = "Indica la fecha de salida o marca «Sin fecha definida»."
   }
   if (exitTime && !/^([01]\d|2[0-3]):[0-5]\d$/.test(exitTime)) fields.exitTime = "La hora no es válida."
   if (chars(course) > 60) fields.course = "El curso no puede pasar de 60 caracteres."
@@ -412,7 +413,7 @@ async function authSave(req: Request, body: Record<string, unknown>, form: FormD
 
   const values = {
     student_name: studentName,
-    exit_date: exitDate,
+    exit_date: noDate ? null : exitDate,
     exit_time: exitTime || null,
     course: course || null,
     class_group: group || null,
