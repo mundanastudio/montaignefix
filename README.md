@@ -27,8 +27,8 @@ En las tarjetas del listado (Gestión y Equipo) se ve Reparación, observaciones
 
 | Botón | Ruta | Acceso | Qué hace |
 |---|---|---|---|
-| Añadir autorización | `/colegio/nueva` | Código de 6 cifras al correo, **cada vez**. Solo `recepcion@colegiomontaignesevilla.com` y `francisco.flores@grupomontaigne.com`. | Nombre completo del alumno, fecha de salida y foto/archivo obligatorios; curso, clase y hora opcionales. |
-| Consultar autorizaciones | `/colegio/autorizaciones` | Código al correo; vale 12 h en ese dispositivo. Los 9 correos de la lista (y los dos de alta). | Vista «Salen hoy» y «Todas», buscador por nombre (sin tildes) y por fecha de salida, más recientes primero. Botón para ver la foto o el archivo. Los dos de alta ven «Editar», que pide un código nuevo. |
+| Añadir autorización | `/colegio/nueva` | Código de 6 cifras al correo, **cada vez**. Solo `recepcion@colegiomontaignesevilla.com`, `francisco.flores@grupomontaigne.com` y `curromena89@gmail.com`. | Nombre completo del alumno, fecha de salida y foto/archivo obligatorios; curso, clase y hora opcionales. |
+| Consultar autorizaciones | `/colegio/autorizaciones` | Código al correo; vale 12 h en ese dispositivo. Los 9 correos de la lista (y los de alta). | Vista «Salen hoy» y «Todas», buscador por nombre (sin tildes) y por fecha de salida, más recientes primero. Botón para ver la foto o el archivo. Los de alta ven «Editar», que pide un código nuevo. |
 | Circulares | `/colegio/circulares` | PIN 1704 crea, corrige y anula; PIN 0110 solo consulta. Se recuerda 12 h. | Lugar, fecha/hora, texto y archivo obligatorios. Al crear se envía a los 9 destinatarios, un correo por persona, con el archivo adjunto. Corregir y anular reenvían el correo marcado como CORRECCIÓN o ANULADA. |
 | Añadir material | `/colegio/materiales` | PIN 0110 (o 1704). | Nombre, correo y al menos un material con cantidad; lugar y motivo opcionales. Llega a Fran y aparece en la lista de la compra como `LZ-0001` con título «Lugar - Motivo - Nombre». Cuando todo está comprado, el solicitante recibe un correo. Sale también en el informe semanal. |
 

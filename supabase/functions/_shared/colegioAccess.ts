@@ -4,6 +4,7 @@
 export const COLEGIO_ALTA_EMAILS = [
   "recepcion@colegiomontaignesevilla.com",
   "francisco.flores@grupomontaigne.com",
+  "curromena89@gmail.com",
 ] as const
 
 /** Consultan autorizaciones (código por correo) y reciben las circulares. */
